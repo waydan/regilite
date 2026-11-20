@@ -122,6 +122,32 @@ class TestPeripheralParser(unittest.TestCase):
             ),
         )
 
+    def test_read_all_instances_in_peripheral_group_from_svd(self):
+        device_xml = ElementTree.fromstring(
+            """ <device>"""
+            """ <peripherals>"""
+            """     <peripheral>"""
+            """         <name>peripheral123</name>"""
+            """         <groupName>peripheral_group</groupName>"""
+            """         <baseAddress>0x1000</baseAddress>"""
+            """     </peripheral>"""
+            """     <peripheral>"""
+            """         <name>peripheral456</name>"""
+            """         <groupName>peripheral_group</groupName>"""
+            """         <baseAddress>0x2000</baseAddress>"""
+            """     </peripheral>"""
+            """ </peripherals>"""
+            """ </device>"""
+        )
+
+        peripherals = cmsissvd.get_all_peripherals(device_xml)
+
+        self.assertEqual(len(peripherals), 1)
+        self.assertEqual(
+            peripherals[0].instances,
+            {"peripheral123": 0x1000, "peripheral456": 0x2000},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

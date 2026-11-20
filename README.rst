@@ -96,6 +96,21 @@ Passing a single field object to `match_any` or `match_all` is valid and semanti
 A single call to `Register::match` will result in exactly one read to the memory-mapped hardware.
 
 
+Zig support
+-----------
+The ``regilite-zig`` package provides a Zig implementation of the register abstractions.
+It currently targets Zig 0.17.1 and can be tested from the package directory with:
+
+.. code-block:: sh
+
+    cd regilite-zig
+    zig build test
+
+The regenerator can emit Zig peripherals with ``regilite-regenerator device.svd --language zig``.
+Generated modules import a Zig module named ``regilite``, which must be supplied by the
+consumer's build. C++ header generation remains the default when ``--language`` is omitted.
+
+
 Rationale
 ---------
 Traditional C-style access and manipulation of hardware registers is manual, tedeous, and error prone. There are well documented patterns to reduce errors and make code more obvious, e.g. `Barr Group`_.

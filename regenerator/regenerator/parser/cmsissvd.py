@@ -34,10 +34,10 @@ def get_all_peripherals(device_elem):
             p_name = get_name(p_elem)
             if p_name not in peripherals:
                 peripherals[p_name] = get_peripherals(p_elem)
-                peripherals[p_name].add_instance(
-                    p_elem.find("name").text,
-                    _str_to_uint(p_elem.find("baseAddress").text),
-                )
+            peripherals[p_name].add_instance(
+                p_elem.find("name").text,
+                _str_to_uint(p_elem.find("baseAddress").text),
+            )
         except Exception:
             print(f"failed with an error when parsing {p_name}")
             pass
