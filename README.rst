@@ -106,9 +106,97 @@ It currently targets Zig 0.17.1 and can be tested from the package directory wit
     cd regilite-zig
     zig build test
 
+This runs runtime tests and compiler-failure tests. ``zig build test-negative`` runs
+only the compiler-failure tests; ``zig build test -Doptimize=ReleaseSafe`` also
+checks the optimized, safety-enabled configuration.
+
+Declarative Zig Registers
+~~~~~~~~~~~~~~~~~~~~~~~~~
+Field value types are ordinary Zig types, independent of register placement:
+``bool``, ``iN``, ``uN``, or enums with unsigned integer backing types. A register
+assigns each named field an offset and optional access policy:
+
+.. code-block:: zig
+
+    const regilite = @import("regilite");
+    const Mode = enum(u2) { off = 0, on = 1, _ };
+    const Trim = i3;
+    const ControlIdentity = struct {};
+    const Control = regilite.Register(ControlIdentity, u8, .{
+        .reset = 0,
+        .fields = .{
+            .enable = .{ .value_type = bool, .offset = 0 },
+            .mode = .{ .value_type = Mode, .offset = 1 },
+            .trim = .{ .value_type = Trim, .offset = 3 },
+            .pending = .{
+                .value_type = bool,
+                .offset = 7,
+                .access = regilite.W1C,
+            },
+        },
+    });
+
+    const Enable = Control.Field(.enable);
+    const ModeField = Control.Field(.mode);
+    const TrimField = Control.Field(.trim);
+    test "configure control" {
+        const testing = @import("std").testing;
+        var storage: u8 = 0;
+        var control = Control.init(&storage);
+        _ = control.write(.{
+            Enable.init(true),
+            ModeField.init(.on),
+            TrimField.init(-2),
+        });
+        const snapshot = control.captureState();
+        try testing.expectEqual(@as(i3, -2), snapshot.extract(TrimField));
+        try testing.expect(snapshot.match(Enable.init(true)));
+        try testing.expect(snapshot.matchAll(.{Enable.init(true), ModeField.init(.on)}));
+    }
+
+The reset value defaults to zero; field access defaults to ``regilite.RW``.
+Register storage must be ``u8``, ``u16``, ``u32``, or ``u64``. ``bool`` occupies
+one bit, integers occupy their declared bit width, and enums occupy their
+backing integer width. Signed integers use N-bit two's-complement encoding.
+Prefer explicit enum widths such as ``enum(u2)`` so changes to enum members
+cannot accidentally change the register layout. Inferred unsigned-backed enums
+that fit are also accepted; signed-backed enums are rejected. Use non-exhaustive
+enums (``_``) when hardware may return unnamed backing values.
+
+**Fields are contiguous by design.** Masks are derived internally from width and
+offset; there is no mask override or sparse-field representation. Zero-width,
+overlapping, and out-of-storage fields fail compilation. Zig generation rejects
+sparse SVD field masks explicitly rather than silently changing their layout.
+This restriction does not affect sparse register arrays or C++ generation.
+
+``Control.Field(.name)`` returns a register-bound wrapper with the declared value
+type, offset, derived mask, and access policy. Reuse plain value types freely,
+but use distinct identity types for distinct logical register types: even with
+identical layouts, their wrappers and snapshots are incompatible. Writes,
+extraction, and matching reject foreign fields at compile time. Multiple
+instances of the same register type intentionally share field types. Raw
+read/write operations and manually aliased pointers remain low-level escape
+hatches; type isolation does not prevent pointers from addressing the same
+hardware.
+
+``PartitionRegister(Identity, UInt, options)`` uses the same declaration syntax,
+but keeps the existing smallest-aligned-access write behavior and returns a
+receipt describing the access width and address. Its field wrappers and snapshots
+are distinct from ordinary registers, even with the same identity and schema.
+
+This is a breaking Zig API change: replace standalone ``Field`` /
+``FieldWithAccess`` mask factories and field-type tuples with plain value types
+and named register descriptors. Obtain wrappers through ``RegisterType.Field``.
+For example, an old ``Field(u8, 0x06)`` becomes a ``u2`` value type at offset 1.
+Existing tuples of wrapper values passed to ``write``, ``matchAll``, and
+``matchAny`` remain supported. Regenerate existing Zig output with the updated
+regenerator; C++ APIs are unchanged.
+
 The regenerator can emit Zig peripherals with ``regilite-regenerator device.svd --language zig``.
 Generated modules import a Zig module named ``regilite``, which must be supplied by the
-consumer's build. C++ header generation remains the default when ``--language`` is omitted.
+consumer's build. Generated field namespaces remain available as aliases to
+register-bound wrappers, and accessor names and ABI layouts are preserved.
+C++ header generation remains the default when ``--language`` is omitted.
 
 
 Rationale

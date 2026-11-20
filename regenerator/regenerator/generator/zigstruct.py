@@ -332,17 +332,27 @@ class ZigGenerator:
         key = "_".join(path)
         field_namespace = self.names.allocate_type(f"{key}_Fields")
         register_type = self.names.allocate_type(f"{key}_Register")
+        identity_type = self.names.allocate_type(f"{key}_Identity")
         accessor_name = self.names.allocate(_function_name(f"{key}_register"))
         field_names = IdentifierAllocator()
         field_declarations = []
-        field_types = []
+        field_definitions = []
 
         for field in register.fields:
             access = ACCESS_TYPES.get(field.access)
             if access is None:
                 raise ValueError(f"unsupported access type {field.access!r}")
 
-            width = (field.mask >> field.lsb()).bit_length()
+            field_offset = field.lsb()
+            normalized_mask = field.mask >> field_offset
+            if normalized_mask & (normalized_mask + 1):
+                raise ValueError(
+                    f"Zig field {key}.{field.name} must occupy contiguous bits "
+                    f"(mask 0x{field.mask:x})"
+                )
+            width = normalized_mask.bit_length()
+            if field_offset + width > register.size:
+                raise ValueError(f"Zig field {key}.{field.name} extends beyond register storage")
             value_type = "bool" if width == 1 and not field.value_type else f"u{width}"
             value_name = field_names.allocate(field.name)
             if field.value_type:
@@ -350,35 +360,46 @@ class ZigGenerator:
                 enum_names = IdentifierAllocator()
                 enum_items = []
                 for value in field.value_type:
+                    if not 0 <= value.value < (1 << width):
+                        raise ValueError(
+                            f"Zig enum value {key}.{field.name}.{value.name} "
+                            f"does not fit u{width}"
+                        )
                     enum_name_item = enum_names.allocate(value.name)
                     comment = f" // {value.description}" if value.description else ""
                     enum_items.append(f"        {enum_name_item} = {value.value},{comment}")
                 max_tag = (1 << width) - 1
-                if {value.value for value in field.value_type} != set(range(max_tag + 1)):
+                if len({value.value for value in field.value_type}) != max_tag + 1:
                     enum_items.append("        _,")
                 field_declarations.append(f"    pub const {enum_name} = enum({value_type}) {{\n")
                 field_declarations.extend(line + "\n" for line in enum_items)
                 field_declarations.append("    };\n")
-                value_type = enum_name
+                value_type = f"{field_namespace}.{enum_name}"
 
             if field.description:
                 field_declarations.append(_lines_as_comments(field.description, "    "))
-            constructor = "regilite.Field" if access == "regilite.RW" else "regilite.FieldWithAccess"
-            arguments = f"{value_type}, 0x{field.mask:x}"
-            if constructor.endswith("FieldWithAccess"):
-                arguments += f", {access}"
-            field_declarations.append(f"    pub const {value_name} = {constructor}({arguments});\n")
-            field_types.append(f"{field_namespace}.{value_name}")
+            field_declarations.append(
+                f"    pub const {value_name} = {register_type}.Field(.{value_name});\n"
+            )
+            field_definitions.append(
+                f"        .{value_name} = .{{ .value_type = {value_type}, "
+                f".offset = {field_offset}, .access = {access} }},\n"
+            )
 
         self.register_declarations.append(
             f"pub const {field_namespace} = struct {{\n"
             + "".join(field_declarations)
             + "};"
         )
-        type_tuple = ".{" + ", ".join(field_types) + "}"
+        self.register_declarations.append(f"pub const {identity_type} = struct {{}};")
         self.register_declarations.append(
             f"pub const {register_type} = regilite.Register("
-            f"{_register_storage_type(register)}, 0x{register.reset_value:x}, {type_tuple});"
+            f"{identity_type}, {_register_storage_type(register)}, .{{\n"
+            f"    .reset = 0x{register.reset_value:x},\n"
+            "    .fields = .{\n"
+            + "".join(field_definitions)
+            + "    },\n"
+            "});"
         )
         self.register_accessors.append(
             f"pub fn {accessor_name}(peripheral: *volatile {self.root_name}) {register_type} {{\n"
