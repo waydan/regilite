@@ -2,46 +2,82 @@
 
 ## Status
 
-The Zig translation and generator backend are implemented. The C++ library and CMake targets have not been changed. Zig and Python validation pass; native C++/CTest validation remains unavailable in the current environment because CMake and a C++ compiler are not installed.
+The Zig register API and generator now use packed register schemas with named
+partial operations. The C++ API and rendering are unchanged.
 
-## Implemented
+## Public API
 
-- Added `regilite-zig/`, targeting Zig 0.17.1, with `build.zig`, `build.zig.zon`, and `src/regilite.zig`.
-- The Zig library currently provides typed fields, access policies (`RW`, `RO`, `WO`, `W1C`), default-register snapshots/extraction/matching, policy-aware writes, and narrow partition writes that return access width/address metadata.
-- Added the Python Zig renderer in `regenerator/regenerator/generator/zigstruct.py`. It emits register field/type declarations, ABI structs/unions with explicit gaps and layout checks, plus grouped peripheral base-address constants and typed volatile pointer accessors.
-- Added `--language cpp|zig` to the regenerator. C++ remains the default and continues using its original renderer and `.hpp` extension.
-- Fixed grouped peripheral parsing so every SVD instance with a shared `groupName` is retained in `Peripheral.instances`.
-- Added Python tests for Zig output and CLI routing, and a compiler-backed generated-module test that runs when `REGILITE_ZIG` is set.
-- Added compiler-backed coverage for sparse struct arrays and strided union array views. Union members are size-checked without using `@offsetOf`, which Zig does not support for unions.
-- Documented the Zig package and regenerator option; ignored Zig build artifacts.
+- `Register(Layout, options)` and
+  `PartitionRegister(Layout, options)` derive field positions and
+  widths from a packed struct backed by `u8`, `u16`, `u32`, or `u64`.
+- Layouts are compile-time schemas, not volatile hardware overlays. Register
+  handles keep ordinary pointers; each MMIO access converts the address to a
+  volatile integer pointer for its load or store.
+- Named partial writes and named `extract`, `matchAll`, and `matchAny` calls
+  replace field wrappers and constructor/tuple operations. Values use ordinary
+  Zig coercion to the schema field type.
+- Access defaults to `RW`; the `RO`, `WO`, `W1C`, and `Reserved` policies carry
+  explicit caller capabilities separately from the internal read/write
+  preservation rules. Read-only and reserved fields cannot be written; write-
+  only and reserved fields cannot be extracted or matched.
+- Named updates are structural, so compatible values can be reused across
+  register schemas. Identical layout types and options share register and
+  snapshot types; differing layouts, options, and ordinary/partition flavors
+  remain distinct. Snapshots keep a zero-sized owner-type marker.
+- Default writes retain the overwrite/read-modify-write decision. Partition
+  writes retain the smallest aligned access and address/width receipt.
 
-## Declarative API Migration
+## Generator and Examples
 
-- `Register(Identity, UInt, options)` and `PartitionRegister(Identity, UInt, options)` now take named fields with plain `bool`, `iN`, `uN`, or unsigned-backed enum value types and explicit offsets. Masks are derived internally; reset defaults to zero and access to `RW`.
-- Signed integers encode/decode their exact-width two's-complement bit patterns. Masks and write arithmetic use register storage widths instead of unconditional `u64` intermediates.
-- Fields occupy contiguous bits only. Sparse SVD field masks are rejected explicitly by the Zig generator; sparse register arrays and C++ generation are unaffected.
-- Obtain register-bound wrappers through `RegisterType.Field(.name)`. Distinct identities and ordinary/partition flavors produce incompatible fields and snapshots, even with identical schemas; multiple instances of the same register type share field types.
-- The standalone mask-based field factories were removed. Generated field namespaces remain aliases to register-bound wrappers; accessor names, enums, and ABI layouts are preserved. Regenerate old Zig output with the updated generator.
-- Explicit enum backing widths are recommended. Zig exposes the same metadata for inferred and explicitly written widths, so inferred unsigned-backed enums that fit are accepted; signed-backed enums are rejected.
-- Added 113 native compile-failure cases covering all foreign-field operation surfaces, assignments, invalid declarations, and duplicate fields. They run through `zig build test` or separately through `zig build test-negative`.
-- Added compiler-backed generator coverage for cross-register rejection, local-memory operations, full-width enums, and 64 one-bit fields.
+- The Zig renderer interns equivalent register schemas within each module and
+  preserves path-specific layout, enum namespace, and register names as aliases.
+  Equivalence includes storage width, named fields/offsets, enum names/values,
+  access policies, and reset value, but not model identity or descriptions.
+  Metadata names preserve register/field spelling with lowercase suffixes:
+  `_l` (Layout), `_r` (Register), `_f` (Fields), and `_e` (Enum).
+  Accessor function names remain unchanged.
+  It sorts fields by bit
+  offset, fills internal/trailing gaps with explicitly reserved fields, and
+  rejects sparse, overlapping, and out-of-range model fields.
+- Zig CLI output uses LF line endings so generated modules pass `zig fmt
+  --check` on Windows without changing the existing C++ output behavior.
+- The package supports `python -m regenerator` as well as the installed CLI.
+- SVD enum values with duplicate numeric tags are represented by typed aliases
+  to the canonical enum tag, preserving the names and values while keeping the
+  generated Zig enum valid.
+- The tagged `example/MKV11Z7.svd` was regenerated into 32 Zig modules. The
+  source SVD was preserved. The parser now preserves anonymous composite members
+  when joining interleaved register arrays, fixing the `MTBDWT` parsing failure.
+  Peripheral parsing errors also report their exception details.
+- All 32 generated modules compiled with their register and layout declarations
+  forced through type analysis. ADC SC1A/SC1B share layout, enum, register, and
+  snapshot types while retaining distinct addresses. Typed function/snapshot
+  reuse and FTM SC/CRC DATA named updates passed local-memory operation tests.
 
-## Validation Run
+## Validation
 
-- Zig 0.17.1: formatting checks, `zig build test -j2`, and `zig build test -Doptimize=ReleaseSafe -j2` passed from `regilite-zig/`. Both configurations passed 10 runtime tests and 113 compile-failure cases (230 build steps).
-- Complete Python suite: `python -m unittest discover -p "test_*.py"` passed (85 tests), with `REGILITE_ZIG` set to the installed Zig 0.17.1 executable. This includes compiler-backed generated-module tests and C++-default CLI routing.
-- The exact declarative register example in `README.rst` was compiled and its test passed.
-- The grouped-instance parser regression passed as part of the complete Python suite.
-- `git check-ignore` confirmed `.zig-cache`, `zig-out`, and Python cache paths are ignored.
-
-## Remaining Work
-
-1. Run the CMake build and C++/CTest suites when CMake, a C++ compiler, and CppUTest are available. No `.svd` fixture is present in the repository for a real-file generation check.
+- Zig 0.17.1 formatting checks passed for the library/build/fixtures and all 32
+  generated peripheral modules.
+- `zig build test -j2` and
+  `zig build test -Doptimize=ReleaseSafe -j2` passed: 8 runtime tests and 48
+  compiler-failure cases in each configuration.
+- Python suite passed: 93 tests with `REGILITE_ZIG` set to Zig 0.17.1.
+- Compiler-backed code-generation coverage checks volatile load/store counts
+  for overwrite, read-modify-write, partition writes, and live matching against
+  equivalent mask-based operations using the same target and optimization.
+- The exact Zig example in `README.rst` compiled and passed.
+- C++ tests were not run; no C++ source or rendering changes were made.
 
 ## Migration Files
 
-- Modified: `README.rst`, `regilite-zig/src/regilite.zig`, `regilite-zig/build.zig`, `regilite-zig/build.zig.zon`, `regenerator/regenerator/generator/zigstruct.py`, `regenerator/tests/generator/test_generate_zig_peripheral.py`.
-- Added: `regilite-zig/tests/compile_fail/foreign_field.zig`, `regilite-zig/tests/compile_fail/invalid_declaration.zig`.
-- This handoff: `HANDOFF.md`.
+- Updated: `README.rst`, `HANDOFF.md`, `regilite-zig/src/regilite.zig`,
+  `regilite-zig/build.zig`, `regenerator/regenerator/main.py`,
+  `regenerator/tests/test_generator_cli.py`,
+  `regilite-zig/tests/compile_fail/foreign_field.zig`,
+  `regenerator/regenerator/generator/zigstruct.py`, and
+  `regenerator/tests/generator/test_generate_zig_peripheral.py`.
+- Replaced `regilite-zig/tests/compile_fail/invalid_declaration.zig` with
+  `regilite-zig/tests/compile_fail/invalid_operations.zig`.
 
-The requested compiler is available at `C:\Users\w6733\Documents\zig-x86_64-windows-0.17.1\zig.exe`.
+The Zig compiler used for validation is
+`C:\Users\w6733\Documents\zig-x86_64-windows-0.17.1\zig.exe`.

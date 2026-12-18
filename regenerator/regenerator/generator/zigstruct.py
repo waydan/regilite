@@ -144,6 +144,7 @@ class ZigGenerator:
         self.layout_checks = []
         self.register_declarations = []
         self.register_accessors = []
+        self.register_schemas = {}
         self._assign_layout_names(peripheral.structure, peripheral.name)
 
     def _assign_layout_names(self, model_type, path):
@@ -330,20 +331,38 @@ class ZigGenerator:
 
     def _render_register(self, register, offset, path):
         key = "_".join(path)
-        field_namespace = self.names.allocate_type(f"{key}_Fields")
-        register_type = self.names.allocate_type(f"{key}_Register")
-        identity_type = self.names.allocate_type(f"{key}_Identity")
+        field_namespace = self.names.allocate(f"{key}_f")
+        layout_name = self.names.allocate(f"{key}_l")
+        register_type = self.names.allocate(f"{key}_r")
         accessor_name = self.names.allocate(_function_name(f"{key}_register"))
+        layout_fields = []
+        access_definitions = []
+        enum_names = IdentifierAllocator()
+        enum_declarations = []
         field_names = IdentifierAllocator()
-        field_declarations = []
-        field_definitions = []
+        current_offset = 0
+        reserved_index = 0
 
+        def append_reserved(width):
+            nonlocal current_offset, reserved_index
+            if width <= 0:
+                return
+            name = field_names.allocate(f"_reserved_{reserved_index}")
+            reserved_index += 1
+            layout_fields.append(f"    {name}: u{width},")
+            access_definitions.append(f"        .{name} = regilite.Reserved,\n")
+            current_offset += width
+
+        source_fields = []
+        schema_fields = []
         for field in register.fields:
             access = ACCESS_TYPES.get(field.access)
             if access is None:
                 raise ValueError(f"unsupported access type {field.access!r}")
 
             field_offset = field.lsb()
+            if field.mask <= 0 or field_offset < 0:
+                raise ValueError(f"Zig field {key}.{field.name} has an invalid mask")
             normalized_mask = field.mask >> field_offset
             if normalized_mask & (normalized_mask + 1):
                 raise ValueError(
@@ -353,58 +372,113 @@ class ZigGenerator:
             width = normalized_mask.bit_length()
             if field_offset + width > register.size:
                 raise ValueError(f"Zig field {key}.{field.name} extends beyond register storage")
-            value_type = "bool" if width == 1 and not field.value_type else f"u{width}"
+            source_fields.append((field_offset, width, field, access))
+
+        for field_offset, width, field, access in sorted(source_fields, key=lambda item: item[0]):
+            if field_offset < current_offset:
+                raise ValueError(f"overlapping Zig fields in {key}.{field.name}")
+            append_reserved(field_offset - current_offset)
             value_name = field_names.allocate(field.name)
+            value_type = "bool" if width == 1 and not field.value_type else f"u{width}"
+            enum_signature = []
             if field.value_type:
-                enum_name = field_names.allocate_type(f"{field.name}_Enum")
-                enum_names = IdentifierAllocator()
+                enum_name = enum_names.allocate(f"{field.name}_e")
+                enum_item_names = IdentifierAllocator()
                 enum_items = []
+                enum_aliases = []
+                canonical_values = {}
                 for value in field.value_type:
                     if not 0 <= value.value < (1 << width):
                         raise ValueError(
                             f"Zig enum value {key}.{field.name}.{value.name} "
                             f"does not fit u{width}"
                         )
-                    enum_name_item = enum_names.allocate(value.name)
+                    enum_name_item = enum_item_names.allocate(value.name)
+                    enum_signature.append(
+                        (enum_name_item, value.value, value.value not in canonical_values)
+                    )
                     comment = f" // {value.description}" if value.description else ""
-                    enum_items.append(f"        {enum_name_item} = {value.value},{comment}")
+                    if value.value in canonical_values:
+                        alias_name = enum_names.allocate(f"{enum_name}_{enum_name_item}")
+                        enum_aliases.append(
+                            f"    pub const {alias_name}: {enum_name} = "
+                            f"{enum_name}.{canonical_values[value.value]};{comment}\n"
+                        )
+                    else:
+                        canonical_values[value.value] = enum_name_item
+                        enum_items.append(f"        {enum_name_item} = {value.value},{comment}")
                 max_tag = (1 << width) - 1
-                if len({value.value for value in field.value_type}) != max_tag + 1:
+                if len(canonical_values) != max_tag + 1:
                     enum_items.append("        _,")
-                field_declarations.append(f"    pub const {enum_name} = enum({value_type}) {{\n")
-                field_declarations.extend(line + "\n" for line in enum_items)
-                field_declarations.append("    };\n")
+                enum_declaration = f"    pub const {enum_name} = enum({value_type}) {{\n"
+                enum_declaration += "".join(line + "\n" for line in enum_items)
+                enum_declaration += "    };\n"
+                enum_declarations.append(enum_declaration)
+                enum_declarations.extend(enum_aliases)
                 value_type = f"{field_namespace}.{enum_name}"
 
             if field.description:
-                field_declarations.append(_lines_as_comments(field.description, "    "))
-            field_declarations.append(
-                f"    pub const {value_name} = {register_type}.Field(.{value_name});\n"
-            )
-            field_definitions.append(
-                f"        .{value_name} = .{{ .value_type = {value_type}, "
-                f".offset = {field_offset}, .access = {access} }},\n"
+                layout_fields.append(_lines_as_comments(field.description, "    ").rstrip())
+            layout_fields.append(f"    {value_name}: {value_type},")
+            if access != "regilite.RW":
+                access_definitions.append(f"        .{value_name} = {access},\n")
+            current_offset = field_offset + width
+            schema_fields.append(
+                (value_name, field_offset, width, access, tuple(sorted(enum_signature)))
             )
 
-        self.register_declarations.append(
-            f"pub const {field_namespace} = struct {{\n"
-            + "".join(field_declarations)
-            + "};"
+        append_reserved(register.size - current_offset)
+
+        schema_key = (
+            register.size,
+            register.reset_value,
+            tuple(schema_fields),
         )
-        self.register_declarations.append(f"pub const {identity_type} = struct {{}};")
-        self.register_declarations.append(
-            f"pub const {register_type} = regilite.Register("
-            f"{identity_type}, {_register_storage_type(register)}, .{{\n"
-            f"    .reset = 0x{register.reset_value:x},\n"
-            "    .fields = .{\n"
-            + "".join(field_definitions)
-            + "    },\n"
-            "});"
-        )
+        shared_schema = self.register_schemas.get(schema_key)
         self.register_accessors.append(
             f"pub fn {accessor_name}(peripheral: *volatile {self.root_name}) {register_type} {{\n"
             f"    return {register_type}.init(@ptrFromInt(@intFromPtr(peripheral) + {offset}));\n"
             "}"
+        )
+        if shared_schema:
+            shared_fields, shared_layout, shared_register = shared_schema
+            descriptions = "".join(
+                _lines_as_comments(f"{field.name}: {field.description}", "")
+                for _, _, field, _ in source_fields
+                if field.description
+            )
+            self.register_declarations.append(
+                descriptions + f"pub const {field_namespace} = {shared_fields};"
+            )
+            self.register_declarations.append(f"pub const {layout_name} = {shared_layout};")
+            self.register_declarations.append(f"pub const {register_type} = {shared_register};")
+            return
+
+        self.register_schemas[schema_key] = (field_namespace, layout_name, register_type)
+        if enum_declarations:
+            self.register_declarations.append(
+                f"pub const {field_namespace} = struct {{\n"
+                + "".join(enum_declarations)
+                + "};"
+            )
+        else:
+            self.register_declarations.append(f"pub const {field_namespace} = struct {{}};")
+        self.register_declarations.append(
+            f"pub const {layout_name} = packed struct({_register_storage_type(register)}) {{\n"
+            + "\n".join(layout_fields)
+            + "\n};"
+        )
+        access_struct = (
+            ".{\n" + "".join(access_definitions) + "    },"
+            if access_definitions
+            else ".{},"
+        )
+        self.register_declarations.append(
+            f"pub const {register_type} = regilite.Register("
+            f"{layout_name}, .{{\n"
+            f"    .reset = 0x{register.reset_value:x},\n"
+            f"    .access = {access_struct}\n"
+            "});"
         )
 
     def _render_instances(self):

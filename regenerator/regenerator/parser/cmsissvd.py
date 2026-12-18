@@ -38,9 +38,8 @@ def get_all_peripherals(device_elem):
                 p_elem.find("name").text,
                 _str_to_uint(p_elem.find("baseAddress").text),
             )
-        except Exception:
-            print(f"failed with an error when parsing {p_name}")
-            pass
+        except Exception as error:
+            print(f"failed with an error when parsing {p_name}: {error}")
     return list(peripherals.values())
 
 
@@ -77,6 +76,8 @@ def join_members(a, b):
 
 def _join_with_data_member(a, b):
     def remove_member_prefix(member, prefix: str):
+        if not member.name:
+            return member
         member.name = re.match(
             f"({re.escape(prefix)})?(_*)(?P<suffix>.+)", member.name
         ).group("suffix")

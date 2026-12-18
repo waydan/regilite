@@ -91,6 +91,22 @@ class TestDataMemberJoining(unittest.TestCase):
             0,
         )
 
+    def test_anonymous_composite_member_can_be_joined(self):
+        anonymous = members.DataMember(
+            type=types.Struct(
+                members=[members.DataMember(type=Reg, name="value", offset=0)]
+            ),
+            name="",
+            offset=4,
+        )
+        result = cmsissvd.join_members(
+            members.DataMember(type=types.Union(), name="", offset=4),
+            anonymous,
+        )
+        self.assertEqual(result.type.members, [anonymous])
+        self.assertEqual(anonymous.name, "")
+        self.assertEqual(anonymous.offset, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,13 +17,14 @@ def read_register_definition_file(pathname) -> str:
         return file.read()
 
 
-def export_header_file(dir_path, file_name, text):
+def export_header_file(dir_path, file_name, text, newline=None):
     with open(
         os.path.join(
             dir_path,
             file_name,
         ),
         "w",
+        newline=newline,
     ) as header:
         header.write(text)
 
@@ -60,6 +61,7 @@ def main():
                     directory,
                     f"{peripheral.name}.zig",
                     zigstruct.generate_peripheral(peripheral),
+                    newline="\n",
                 )
             else:
                 export_header_file(

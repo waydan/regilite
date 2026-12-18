@@ -1,8 +1,11 @@
 # Ignore folders commonly used for out-of-tree builds
 build*/*
+example/**
 Testing**
 
 # Zig build artifacts
+/.zig-cache/
+/zig-out/
 regilite-zig/.zig-cache/
 regilite-zig/zig-out/
 
