@@ -80,6 +80,25 @@ class TestArrayMember(unittest.TestCase):
             rf"^{cppstruct.fmt_member_type(Rx.type)}\s+R1\s*;\s*//\s*description$",
         )
 
+    def test_strided_array_emits_padding_between_registers(self):
+        result = cppstruct.fmt_data_member(
+            members.MemberArray(
+                member=members.DataMember(
+                    type=types.Register(name="Register", size=32),
+                    name="R{}",
+                    offset=0,
+                ),
+                index=["0", "1"],
+                increment=8,
+            )
+        )
+        self.assertEqual(
+            result,
+            "Register_::reg32_t R0;\n"
+            "std::uint8_t _reserved_0_0[4];\n"
+            "Register_::reg32_t R1;",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

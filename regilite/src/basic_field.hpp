@@ -63,8 +63,7 @@ constexpr auto to_basicfield(Field f) noexcept
 {
     using ResultField = BasicField<f.mask()>;
     return ResultField{static_cast<typename ResultField::value_type>(
-        static_cast<typename ResultField::value_type>(f.value())
-        << f.offset())};
+        static_cast<mask_t>(f.value()) << f.offset())};
 }
 
 // This cannot be a function: it must be evaluated without instantiated objects

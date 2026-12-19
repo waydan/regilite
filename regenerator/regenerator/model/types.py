@@ -4,7 +4,6 @@ SPDX-License-Identifier: Apache-2.0
 """
 import typing
 from dataclasses import dataclass, field
-from math import floor, log2
 
 
 @dataclass
@@ -27,7 +26,7 @@ class Field:
         assert self.mask > 0, "Field mask value may not be less-than or equal to zero"
 
     def msb(self):
-        return int(log2(self.mask))
+        return self.mask.bit_length() - 1
 
     def lsb(self):
         lsb = 0
@@ -46,7 +45,7 @@ class Register:
 
     def __post_init__(self):
         def is_pow2(x):
-            return floor(log2(x)) == log2(x)
+            return x > 0 and (x & (x - 1)) == 0
 
         assert self.size != 0
         assert self.size % 8 == 0
@@ -67,7 +66,8 @@ class Struct:
 
     def sizeof(self):
         """returns size in bytes of object"""
-        return self.members[-1].offset + self.members[-1].sizeof()
+        end = self.members[-1].offset + self.members[-1].sizeof()
+        return _align_as(end, self.alignof())
 
     def alignof(self):
         return max(member.alignof() for member in self.members)
@@ -113,4 +113,4 @@ class Peripheral:
 
 
 def _align_as(position: int, alignment: int):
-    return (position + 1) // alignment * alignment
+    return (position + alignment - 1) // alignment * alignment

@@ -7,7 +7,9 @@
 #include {{ include }}
 {%- endfor %}
 
+namespace {{ device_name }} {
+
 {{ peripheral_body }}
 
-} // {{ device_name }}
+} // namespace {{ device_name }}
 #endif // {{ include_guard }}

@@ -54,7 +54,7 @@ class TestStructTypeGenerator(unittest.TestCase):
     def test_add_padding_if_first_member_not_at_zero_offset(self):
         self.assertRegex(
             cppstruct.fmt_member_type(types.Struct(members=[member_at_4])),
-            r"^struct\s*{{\s*regilite::padding<4> _reserved_\d+;\s*{}\s*}}".format(
+            r"^struct\s*{{\s*std::uint8_t _reserved_\d+\[4\];\s*{}\s*}}".format(
                 cppstruct.fmt_data_member(member_at_4)
             ),
         )
@@ -62,7 +62,7 @@ class TestStructTypeGenerator(unittest.TestCase):
     def test_padding_sized_to_fill_gap_between_data_members(self):
         self.assertRegex(
             cppstruct.fmt_member_type(types.Struct(members=[member_at_0, member_at_6])),
-            r"^struct\s*{{\s*{}\s*regilite::padding<2> _reserved_\d+;\s*{}\s*}}".format(
+            r"^struct\s*{{\s*{}\s*std::uint8_t _reserved_\d+\[2\];\s*{}\s*}}".format(
                 *map(cppstruct.fmt_data_member, (member_at_0, member_at_6)),
             ),
         )
@@ -70,8 +70,8 @@ class TestStructTypeGenerator(unittest.TestCase):
     def test_padding_identifier_made_unique_by_incrementing_suffix(self):
         self.assertRegex(
             cppstruct.fmt_member_type(types.Struct(members=[member_at_2, member_at_8])),
-            r"^struct\s*{{\s*regilite::padding<2> _reserved_0;\s*{}"
-            r"\s*regilite::padding<4> _reserved_1;\s*{}\s*}}".format(
+            r"^struct\s*{{\s*std::uint8_t _reserved_0\[2\];\s*{}"
+            r"\s*std::uint8_t _reserved_1\[4\];\s*{}\s*}}".format(
                 *map(cppstruct.fmt_data_member, (member_at_2, member_at_8))
             ),
         )

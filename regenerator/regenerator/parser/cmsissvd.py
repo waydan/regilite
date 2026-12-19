@@ -30,17 +30,13 @@ def get_name(peripheral_elem):
 def get_all_peripherals(device_elem):
     peripherals = {}
     for p_elem in device_elem.find("peripherals").findall("peripheral"):
-        try:
-            p_name = get_name(p_elem)
-            if p_name not in peripherals:
-                peripherals[p_name] = get_peripherals(p_elem)
-                peripherals[p_name].add_instance(
-                    p_elem.find("name").text,
-                    _str_to_uint(p_elem.find("baseAddress").text),
-                )
-        except Exception:
-            print(f"failed with an error when parsing {p_name}")
-            pass
+        p_name = get_name(p_elem)
+        if p_name not in peripherals:
+            peripherals[p_name] = get_peripherals(p_elem)
+        peripherals[p_name].add_instance(
+            p_elem.find("name").text,
+            _str_to_uint(p_elem.find("baseAddress").text),
+        )
     return list(peripherals.values())
 
 
@@ -217,10 +213,13 @@ def get_enum(enum):
 
 
 def _str_to_uint(number: str):
+    number = number.strip()
     _uint_pattern = re.compile(
         r"[+]?((?P<hex>0x|0X)|(?P<bin>(#|0b)))?(?P<num>[a-fA-F\d]+)"
     )
-    integer = _uint_pattern.match(number)
+    integer = _uint_pattern.fullmatch(number)
+    if integer is None:
+        raise ValueError(f"Invalid unsigned integer literal: {number!r}")
     return int(
         integer["num"], base=(16 if integer["hex"] else (2 if integer["bin"] else 10))
     )

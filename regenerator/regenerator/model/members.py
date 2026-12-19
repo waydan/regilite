@@ -31,8 +31,14 @@ class MemberArray:
     index: "list[str]"
     increment: int
 
+    def __post_init__(self):
+        if not self.index:
+            raise ValueError("Array must include at least one element")
+        if self.increment < self.member.sizeof():
+            raise ValueError("Array increment may not be smaller than its element")
+
     def sizeof(self):
-        return self.increment * len(self.index)
+        return self.increment * (len(self.index) - 1) + self.member.sizeof()
 
     def is_similar_to(self, other):
         return (

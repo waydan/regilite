@@ -11,6 +11,9 @@ from regenerator.parser import cmsissvd
 
 
 class TestRegisterParser(unittest.TestCase):
+    def test_numeric_values_allow_surrounding_xml_whitespace(self):
+        self.assertEqual(cmsissvd._str_to_uint(" 0x10\n"), 16)
+
     def test_read_register_from_svd(self):
         register_xml = ElementTree.fromstring(
             """ <register>"""

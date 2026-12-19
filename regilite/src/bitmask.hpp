@@ -5,6 +5,7 @@
 #define REGILITE_BIT_MASK_HPP
 
 #include <cstdint>
+#include <limits>
 #include <type_traits>
 
 #include "traits.hpp"
@@ -15,10 +16,13 @@ using mask_t = std::uintptr_t;
 
 
 template <int msb, int lsb = msb>
-struct Mask : std::integral_constant<mask_t, (~1ul << msb) ^ (~0ul << lsb)> {
+struct Mask
+    : std::integral_constant<mask_t, (~mask_t{1} << msb) ^ (~mask_t{0} << lsb)> {
     static_assert(msb >= lsb, "Most significant bit may not be less than the "
                               "least significant");
     static_assert(lsb >= 0 and msb >= 0, "Bit positions may not be negative");
+    static_assert(msb < std::numeric_limits<mask_t>::digits,
+                  "Bit positions must fit in mask_t");
 };
 
 

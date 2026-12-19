@@ -20,22 +20,46 @@ def fmt_data_member(member):
     def has_suffix(name):
         return bool(re.match(r"^\w+{}$", name))
 
-    def get_member_name(member):
-        if isinstance(member, members.MemberArray):
-            return (
-                member.name.format(f"[{len(member.index)}]")
-                if has_suffix(member.name) and _is_sequential_numeric(member.index)
-                else ", ".join([member.name.format(index) for index in member.index])
-            )
-        else:
-            return member.name
-
     def get_description_comment(member_type):
         return (
             " // " + member_type.description
             if hasattr(member_type, "description") and member_type.description
             else ""
         )
+
+    def get_member_name(member):
+        if isinstance(member, members.MemberArray):
+            if (
+                has_suffix(member.name)
+                and _is_sequential_numeric(member.index)
+                and member.increment == member.member.sizeof()
+            ):
+                return member.name.format(f"[{len(member.index)}]")
+            return ", ".join([member.name.format(index) for index in member.index])
+        else:
+            return member.name
+
+    if isinstance(member, members.MemberArray):
+        type_name = fmt_member_type(member.type)
+        description = get_description_comment(member.type)
+        if member.increment == member.member.sizeof():
+            return "{type} {name};{description}".format(
+                type=type_name,
+                name=get_member_name(member),
+                description=description,
+            )
+
+        declarations = []
+        padding_size = member.increment - member.member.sizeof()
+        for index, name in enumerate(
+            member.name.format(value) for value in member.index
+        ):
+            declarations.append(f"{type_name} {name};{description}")
+            if index < len(member.index) - 1 and padding_size:
+                declarations.append(
+                    f"std::uint8_t _reserved_{member.offset}_{index}[{padding_size}];"
+                )
+        return "\n".join(declarations)
 
     return "{type} {name};{description}".format(
         type=fmt_member_type(member.type),
@@ -61,7 +85,7 @@ def _(struct):
             )
             if member.offset > current_offset:
                 yield (
-                    f"regilite::padding<{member.offset - current_offset}> _reserved_{padding_counter};"
+                    f"std::uint8_t _reserved_{padding_counter}[{member.offset - current_offset}];"
                 )
                 padding_counter += 1
             yield fmt_data_member(member)

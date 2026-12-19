@@ -45,22 +45,17 @@ def main():
     directory = os.path.join(os.getcwd(), device_name)
     if not os.path.exists(directory):
         os.mkdir(directory)
-    assert os.path.exists(directory), f"Could not find directory {directory}"
     for peripheral in cmsissvd.get_all_peripherals(definition_text):
-        try:
-            export_header_file(
-                directory,
-                f"{peripheral.name}.hpp",
-                header.fmt_header(
-                    device_name=device_name,
-                    peripheral_name=peripheral.name,
-                    peripheral_body=cppstruct.generate_peripheral(peripheral),
-                    includes=["<cstdint>", "<regilite/everyting.hpp>"],
-                ),
-            )
-        except Exception as e:
-            print(f"failed to generate {peripheral.name}.hpp")
-            print(e)
+        export_header_file(
+            directory,
+            f"{peripheral.name}.hpp",
+            header.fmt_header(
+                device_name=device_name,
+                peripheral_name=peripheral.name,
+                peripheral_body=cppstruct.generate_peripheral(peripheral),
+                includes=["<cstdint>", '"default_register.hpp"', '"field.hpp"'],
+            ),
+        )
 
 
 if __name__ == "__main__":

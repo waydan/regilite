@@ -11,6 +11,40 @@ from regenerator.parser import cmsissvd
 
 
 class TestPeripheralParser(unittest.TestCase):
+    def test_grouped_peripherals_include_each_instance(self):
+        device_xml = ElementTree.fromstring(
+            """ <device>"""
+            """ <peripherals>"""
+            """     <peripheral>"""
+            """         <name>PORTA</name>"""
+            """         <groupName>PORT</groupName>"""
+            """         <baseAddress>0x1000</baseAddress>"""
+            """     </peripheral>"""
+            """     <peripheral>"""
+            """         <name>PORTB</name>"""
+            """         <groupName>PORT</groupName>"""
+            """         <baseAddress>0x2000</baseAddress>"""
+            """     </peripheral>"""
+            """ </peripherals>"""
+            """ </device>"""
+        )
+        peripheral = cmsissvd.get_all_peripherals(device_xml)[0]
+        self.assertEqual(peripheral.instances, {"PORTA": 0x1000, "PORTB": 0x2000})
+
+    def test_invalid_peripheral_address_is_not_silently_discarded(self):
+        device_xml = ElementTree.fromstring(
+            """ <device>"""
+            """ <peripherals>"""
+            """     <peripheral>"""
+            """         <name>peripheral_name</name>"""
+            """         <baseAddress>invalid</baseAddress>"""
+            """     </peripheral>"""
+            """ </peripherals>"""
+            """ </device>"""
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid unsigned integer literal"):
+            cmsissvd.get_all_peripherals(device_xml)
+
     def test_read_peripheral_from_svd(self):
         peripheral_xml = ElementTree.fromstring(
             """ <peripheral>"""
