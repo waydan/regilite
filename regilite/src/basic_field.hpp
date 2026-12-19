@@ -36,10 +36,10 @@ class BasicField
     constexpr auto value() const noexcept { return value_; }
 
     template <mask_t rhs_mask>
+        requires(!masks_overlap(mask(), rhs_mask))
     friend constexpr auto operator+(BasicField lhs,
                                     BasicField<rhs_mask> rhs) noexcept
-        -> std::enable_if_t<!masks_overlap(mask(), rhs_mask),
-                            BasicField<mask() | rhs_mask>>
+        -> BasicField<mask() | rhs_mask>
     {
         using ResultField = BasicField<mask() | rhs_mask>;
         return ResultField{static_cast<typename ResultField::value_type>(
@@ -57,16 +57,15 @@ class BasicField
 };
 
 template <typename Field>
+    requires(sizeof(typename Field::value_type) <= sizeof(mask_t))
 constexpr auto to_basicfield(Field f) noexcept
-    -> std::enable_if_t<sizeof(typename Field::value_type) <= sizeof(mask_t),
-                        detail::BasicField<Field::mask()>>
+    -> BasicField<Field::mask()>
 {
     using ResultField = BasicField<f.mask()>;
     return ResultField{static_cast<typename ResultField::value_type>(
         static_cast<mask_t>(f.value()) << f.offset())};
 }
 
-// This cannot be a function: it must be evaluated without instantiated objects
 template <typename F, typename... Fs>
 using fields_overlap =
     std::integral_constant<bool, masks_overlap(F::mask(), Fs::mask()...)>;
@@ -79,9 +78,9 @@ constexpr auto fold_fields(Field f) noexcept -> decltype(to_basicfield(f))
 }
 
 template <typename Field, typename... Fields>
-constexpr auto fold_fields(Field f, Fields... fs) noexcept -> std::enable_if_t<
-    not fields_overlap<Field, Fields...>{},
-    BasicField<fold_masks(Field::mask(), Fields::mask()...)>>
+    requires(!fields_overlap<Field, Fields...>{})
+constexpr auto fold_fields(Field f, Fields... fs) noexcept
+    -> BasicField<fold_masks(Field::mask(), Fields::mask()...)>
 {
     return to_basicfield(f) + fold_fields(fs...);
 }
@@ -100,8 +99,9 @@ constexpr auto fold_exclusive(FieldA a, FieldB b, Fields... fs) noexcept
 
 
 template <typename UInt, mask_t mask>
+    requires(sizeof(UInt) <= sizeof(mask_t))
 constexpr auto insert_bits(UInt value, BasicField<mask> field) noexcept
-    -> std::enable_if_t<sizeof(UInt) <= sizeof(mask_t), UInt>
+    -> UInt
 {
     return (value & ~static_cast<UInt>(mask))
            | static_cast<UInt>(field.value() << field.offset());

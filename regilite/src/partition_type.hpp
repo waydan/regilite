@@ -4,6 +4,7 @@
 #ifndef REGILITE_ACCESS_PARTITION_HPP
 #define REGILITE_ACCESS_PARTITION_HPP
 
+#include <concepts>
 #include <cstdint>
 
 #include "bitmask.hpp"
@@ -34,9 +35,9 @@ struct Bytes<8> {
 };
 
 // Returns the minimum number of bytes to contain an integral value
-template <typename T>
+template <std::integral T>
 constexpr auto min_bytes(T x)
-    -> std::enable_if_t<std::is_integral<T>{}, std::uint8_t>
+    -> std::uint8_t
 {
     constexpr auto type_size = static_cast<std::uint8_t>(sizeof(T));
     for (unsigned char n_bytes = 1u; n_bytes < type_size; n_bytes *= 2)

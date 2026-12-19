@@ -40,7 +40,7 @@ class TestRegisterTypeGenerator(string_unittest_utils.TestCase):
                                 name="r1", size=size, reset_value=reset_value
                             )
                         ),
-                        rf"(?m)^using \w+ = regilite::DefaultRegister<std::uint{size}_t, 0x{reset_value:X}>;$",
+                        rf"(?m)^using \w+ = regilite::Register<std::uint{size}_t, 0x{reset_value:X}>;$",
                     )
 
     def test_generating_register_type_with_fields(self):
@@ -62,7 +62,7 @@ class TestRegisterTypeGenerator(string_unittest_utils.TestCase):
                     fields=field_types,
                 )
             ),
-            r"(?m)^using\s+\w+\s*=\s*regilite::DefaultRegister<\s*(?P<parameters>.*?)\s*>;$",
+            r"(?m)^using\s+\w+\s*=\s*regilite::Register<\s*(?P<parameters>.*?)\s*>;$",
         )
         _storage_type, _reset_value, *fields = re.split(
             r"\s*,\s*", register_type["parameters"]

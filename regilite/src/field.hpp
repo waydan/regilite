@@ -5,6 +5,7 @@
 #define REGILITE_FIELD_HPP
 
 #include <cassert>
+#include <concepts>
 #include <type_traits>
 
 #include "bitmask.hpp"
@@ -19,7 +20,7 @@ template <typename ValType, mask_t bit_mask, typename FieldAccess = RW,
           typename = void /*shadow type*/>
 class Field
 {
-    static_assert(std::is_unsigned<ValType>{} or std::is_enum<ValType>{},
+    static_assert(std::unsigned_integral<ValType> || std::is_enum_v<ValType>,
                   "Field only supports unsigned integrals, booleans or "
                   "enumeration types");
 
@@ -45,17 +46,17 @@ class Field
 
 
     template <typename Other>
+        requires std::convertible_to<Other, Field>
     friend constexpr auto operator==(const Field& lhs,
-                                     const Other& rhs) noexcept
-        -> std::enable_if_t<std::is_convertible<Other, Field>{}, bool>
+                                     const Other& rhs) noexcept -> bool
     {
         return lhs.value() == static_cast<Field>(rhs).value();
     }
 
     template <typename Other>
+        requires std::convertible_to<Other, Field>
     friend constexpr auto operator!=(const Field& lhs,
-                                     const Other& rhs) noexcept
-        -> std::enable_if_t<std::is_convertible<Other, Field>{}, bool>
+                                     const Other& rhs) noexcept -> bool
     {
         return not(lhs == static_cast<Field>(rhs));
     }

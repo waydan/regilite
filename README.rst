@@ -17,6 +17,32 @@ Introduction
 - Flag most programming errors at compile-time
 - Generate assebly at-least as efficient as hand-written C code
 
+Regilite is a header-only C++23 library. CMake 3.20 or newer is required.
+
+Consuming Regilite with CMake
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Install the library from a checkout:
+
+.. code-block:: sh
+
+    cmake -S . -B build -DREGILITE_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/path/to/install
+    cmake --build build
+    cmake --install build
+
+Then link the exported target from another CMake project:
+
+.. code-block:: cmake
+
+    find_package(regilite CONFIG REQUIRED)
+    target_link_libraries(my_target PRIVATE regilite::regilite)
+
+The target propagates the C++23 requirement and include path. When using the
+source tree directly, `add_subdirectory` also provides `regilite::regilite`.
+
+`regilite::Register` uses the default register-write behavior.
+`regilite::PartitionRegister` selects partitioned writes, and
+`regilite::DefaultRegister` remains an alias for `Register`.
+
 Examples
 --------
 The most common operation for a memory-mapped hardware register is probably read-modify-write. This is expressed idiomatically in C as :c-code:`register = (register & ~mask) | value;` (assuming `mask` and `value` are both appropriately shifted and `register` has been declared :c-code:`volatile`).

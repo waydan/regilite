@@ -35,7 +35,7 @@ static_assert(std::is_standard_layout<TestReg>{},
 
 static_assert(
     std::is_standard_layout<TestReg::Snapshot>{},
-    "Unnameable type RegisterProxy<>::Snapshot must be standard layout.");
+    "Unnameable type Register<>::Snapshot must be standard layout.");
 
 
 // PartableReg layout

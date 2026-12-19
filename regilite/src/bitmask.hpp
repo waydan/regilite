@@ -4,6 +4,7 @@
 #ifndef REGILITE_BIT_MASK_HPP
 #define REGILITE_BIT_MASK_HPP
 
+#include <concepts>
 #include <cstdint>
 #include <limits>
 #include <type_traits>
@@ -36,9 +37,9 @@ constexpr auto masks_overlap(mask_t a, mask_t b) noexcept
 }
 
 template <typename... M>
+    requires(std::convertible_to<M, mask_t> && ...)
 constexpr auto masks_overlap(mask_t a, mask_t b, M... c) noexcept
-    -> std::enable_if_t<
-        traits::conjunction(std::is_convertible<M, mask_t>{}...), bool>
+    -> bool
 {
     return masks_overlap(a, b)
            or masks_overlap(a | b, static_cast<mask_t>(c)...);
