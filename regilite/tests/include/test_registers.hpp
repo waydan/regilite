@@ -1,6 +1,8 @@
 #ifndef TEST_REGISTER_HPP
 #define TEST_REGISTER_HPP
 
+#include <type_traits>
+
 #include "CppUTest/TestHarness.h"
 #include "default_register.hpp"
 #include "field.hpp"
@@ -32,11 +34,8 @@ using TestReg = regilite::DefaultRegister<std::uint16_t, 0, F0, F1, F2, F3>;
 
 static_assert(std::is_standard_layout<TestReg>{},
               "DefaultRegister<> type must be standard layout.");
-
-static_assert(
-    std::is_standard_layout<TestReg::Snapshot>{},
-    "Unnameable type Register<>::Snapshot must be standard layout.");
-
+static_assert(std::is_trivial<TestReg>{},
+              "DefaultRegister<> type must be trivial.");
 
 // PartableReg layout
 // +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
@@ -46,5 +45,8 @@ static_assert(
 
 using PartableReg =
     regilite::PartitionRegister<std::uint16_t, 0, F0, F1, F2, F3>;
+
+static_assert(std::is_trivial<PartableReg>{},
+              "PartitionRegister<> type must be trivial.");
 
 #endif // TEST_REGISTER_HPP

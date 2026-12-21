@@ -28,7 +28,7 @@ class Write
     std::uintptr_t addr_;
 
   public:
-    explicit Write(const UInt* ptr)
+    explicit Write(const volatile UInt* ptr)
         : addr_(reinterpret_cast<std::uintptr_t>(ptr))
     {}
 
@@ -44,53 +44,32 @@ class Register<UInt, reset, detail::PartitionedFields<MemberFields...>>
 
   public:
     using storage_type = UInt;
+    using Base = Register<UInt, reset, MemberFields...>;
+    using Base::operator=;
 
   protected:
     template <typename Field>
-    auto write_field(Field f)
+    auto write_field(this auto& self, Field f)
     {
         using WriteBlock = detail::Partition<f.mask()>;
         using WriteBlock_t = typename WriteBlock::type;
         static_assert(sizeof(WriteBlock_t) <= sizeof(storage_type),
                       "Partition may not be larger than the register itself.");
 
+        using Segment = std::conditional_t<
+            std::is_volatile_v<std::remove_reference_t<decltype(self)>>,
+            volatile WriteBlock_t, WriteBlock_t>;
         auto* state_segment_ptr =
-            reinterpret_cast<WriteBlock_t*>(&this->state_)
+            reinterpret_cast<Segment*>(&self.raw())
             + WriteBlock::offset();
         const WriteBlock_t modified_state =
-            (volatile_read(state_segment_ptr)
+            (*state_segment_ptr
              & ~static_cast<WriteBlock_t>(
                  f.mask() >> (WriteBlock::offset() * WriteBlock::size())))
             | static_cast<WriteBlock_t>(f.value() >> WriteBlock::offset()
                                                          * WriteBlock::size());
-        return volatile_write(state_segment_ptr, modified_state);
-    }
-
-    auto volatile_write(storage_type s) noexcept -> void
-    {
-        *static_cast<volatile storage_type*>(&this->state_) = s;
-    }
-
-    template <typename T>
-        requires traits::storage_type<T>
-    auto volatile_write(T* address, T state) noexcept
-        -> Write<T>
-    {
-        *static_cast<volatile T*>(address) = state;
-        return Write<T>{address};
-    }
-
-    auto volatile_read() const noexcept -> storage_type
-    {
-        return *static_cast<const volatile storage_type*>(&this->state_);
-    }
-
-    template <typename T>
-        requires traits::storage_type<T>
-    auto volatile_read(T* address)
-        -> T
-    {
-        return *static_cast<volatile T*>(address);
+        *state_segment_ptr = modified_state;
+        return Write<WriteBlock_t>{state_segment_ptr};
     }
 };
 

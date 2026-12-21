@@ -25,7 +25,7 @@ TEST(basic_register_write, set_one_bit)
 
 TEST(basic_register_write, clear_one_bit)
 {
-    test_register.raw_write(0b10);
+    test_register.raw() = 0b10;
     test_register.write(F1{0});
     REGISTER_EQUALS(0x0, test_register);
 }
@@ -39,7 +39,7 @@ TEST(basic_register_write, set_two_adjacent_fields)
 
 TEST(basic_register_write, simultaneously_write_fields)
 {
-    test_register.raw_write(0b111);
+    test_register.raw() = 0b111;
     test_register.write(F0{0}, F1{1});
     REGISTER_EQUALS(0b010, test_register);
 }
@@ -47,7 +47,7 @@ TEST(basic_register_write, simultaneously_write_fields)
 TEST(basic_register_write,
      unspecified_readable_writeable_fields_are_not_overwritten)
 {
-    test_register.raw_write(0b100u);
+    test_register.raw() = 0b100u;
     test_register.write(F0{1});
     REGISTER_EQUALS(0b101, test_register);
 }
@@ -67,7 +67,7 @@ TEST_GROUP(write_w1c_field)
 
 TEST(write_w1c_field, implicitly_write_0_to_w1c)
 {
-    test_register.raw_write(0x80);
+    test_register.raw() = 0x80;
     test_register.write(Fx{1});
     REGISTER_EQUALS(0x01, test_register);
 }
@@ -97,7 +97,7 @@ TEST_GROUP(optimized_register_write)
 
 TEST(optimized_register_write, overwrite_when_all_volatile_fields_written)
 {
-    test_register.raw_write(0b01111111);
+    test_register.raw() = 0b01111111;
     const auto audit = test_register.write(Fi{0}, Fj{1});
     static_assert(regilite::traits::match_unqualified<decltype(audit),
                                                       regilite::Overwrite>{},
@@ -108,7 +108,7 @@ TEST(optimized_register_write, overwrite_when_all_volatile_fields_written)
 TEST(optimized_register_write,
      preserve_reserved_dynamic_value_when_volatile_field_is_unwritten)
 {
-    test_register.raw_write(0b0000'1001);
+    test_register.raw() = 0b0000'1001;
     const auto audit = test_register.write(Fk{7});
     static_assert(
         regilite::traits::match_unqualified<decltype(audit),
@@ -119,7 +119,7 @@ TEST(optimized_register_write,
 
 TEST(optimized_register_write, wo_fields_are_not_cleared_first)
 {
-    test_register.raw_write(0b1011'0000);
+    test_register.raw() = 0b1011'0000;
     const auto audit = test_register.write(Fk{0b011});
     static_assert(
         regilite::traits::match_unqualified<decltype(audit),

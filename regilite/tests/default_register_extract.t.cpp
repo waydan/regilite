@@ -15,7 +15,7 @@ TestReg test_register;
 
 TEST_GROUP(ReadFieldFromRegister)
 {
-    void setup() override { test_register.raw_write(0u); };
+    void setup() override { test_register.raw() = 0u; };
 };
 
 TEST(ReadFieldFromRegister, ReadSingleClearedBit)
@@ -62,7 +62,7 @@ TEST(ReadFieldFromRegister, DirectNegativeComparisonPossible)
 
 TEST(ReadFieldFromRegister, CannotSaveFieldExtractor)
 {
-    // This expression will not compile. Register<>::Snapshot<>::FieldExtractor
+    // This expression will not compile. Register<>::FieldExtractor
     // is unnameable and can only be move constructed by friend classes
 
     // auto extractor = test_register.extract_field();

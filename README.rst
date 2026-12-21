@@ -79,14 +79,22 @@ Writing to a Register
     // Error: Cannot write the same field twice in one expression
     reg.write(SlewRate::Fast, SlewRate::Slow);
 
-Capturing Register State
-~~~~~~~~~~~~~~~~~~~~~~~~
+Accessing and Copying Register State
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 .. code-block:: Cpp
 
-    // Saves the state of a register as non-volatile value
-    auto snapshot = reg.capture_state();
+    volatile PortControlRegister reg; // Memory-mapped hardware register
+    PortControlRegister saved = reg.read(); // Non-volatile copy of hardware state
+    reg.write(saved);                       // Write the saved state to hardware
+    saved.raw() = 0;                   // Reference to underlying storage
+    auto current = reg.raw();          // Volatile read of underlying storage
 
-Sometimes a piece of code will need to refer to the same register state multiple times while assuming it has not changed. `Register::read()` copies the state of the volatile register to a non-volatile object for later processing.
+Declare hardware registers ``volatile`` and use the named ``read()`` and
+``write(register)`` operations for whole-register transfers. An ordinary,
+non-volatile register object retains a stable copy. ``raw()`` returns a
+reference preserving the object's const and volatile qualifiers. For registers
+with special write semantics, prefer ``write(field)`` to writing the entire
+register.
 
 
 Extracting a Field
@@ -94,10 +102,10 @@ Extracting a Field
 .. code-block:: Cpp
 
     // Extract field value directly from register
-    PullEnable pull_state = reg.extract();
+    PullEnable pull_state = reg.extract_field();
 
-    // Extract field value from saved register state
-    PullSelect selector = snapshot.extract();
+    // Extract field value from a saved copy
+    PullSelect selector = saved.extract_field();
 
 
 Testing Field Values
@@ -106,16 +114,16 @@ Testing Field Values
 
     // Check if single field matches register state
     reg.match(DummyField::Enable);
-    snapshot.match(DummyField::Enable);
+    saved.match(DummyField::Enable);
 
     // Check if multiple fields match register state
     reg.match_all(DummyField::Enable, SillyField{42});
-    snapshot.match_all(DummyField::Enable, SillyField{42});
+    saved.match_all(DummyField::Enable, SillyField{42});
 
     // Check if any of the fields match register state
     reg.match_any(DummyField::Enable, SillyField{42});
     reg.match_any(DummyField::Enable, DummyField::Disable); // Always evaluates as true
-    snapshot.match_any(DummyField::Enable, SillyField{42});
+    saved.match_any(DummyField::Enable, SillyField{42});
 
 Passing a single field object to `match_any` or `match_all` is valid and semantically equivalent to calling `match` with that field.
 

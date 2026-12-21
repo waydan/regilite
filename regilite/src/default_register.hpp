@@ -43,131 +43,101 @@ struct Register
                == static_cast<storage_type>(~storage_type{0u});
     }
 
-    class Snapshot
+    class FieldExtractor
     {
         storage_type state_;
 
-        class FieldExtractor
-        {
-            storage_type state_;
-
-            FieldExtractor(FieldExtractor&&) = default;
-            friend class Snapshot;
-
-          public:
-            constexpr FieldExtractor(storage_type s) noexcept : state_{s} {}
-
-            FieldExtractor(const FieldExtractor&) = delete;
-            FieldExtractor& operator=(const FieldExtractor&) = delete;
-            FieldExtractor& operator=(FieldExtractor&&) = delete;
-            ~FieldExtractor() = default;
-
-            template <typename Field>
-                requires(is_member_field<Field>)
-            constexpr operator Field() const noexcept
-            {
-                return Field{static_cast<typename Field::value_type>(
-                    (state_ & Field::mask()) >> Field::offset())};
-            }
-        };
-
-        template <mask_t mask>
-        auto match(detail::BasicField<mask> f) const noexcept -> bool
-        {
-            return static_cast<storage_type>(f.value())
-                   == (state_ & static_cast<storage_type>(mask));
-        }
+        FieldExtractor(FieldExtractor&&) = default;
+        friend struct Register;
 
       public:
-        explicit constexpr Snapshot(storage_type s) : state_{s} {}
-
-        constexpr auto raw() const noexcept -> storage_type { return state_; }
-
-        constexpr auto extract_field() const noexcept
-        {
-            return FieldExtractor{state_};
-        }
+        constexpr FieldExtractor(storage_type s) noexcept : state_{s} {}
+        FieldExtractor(const FieldExtractor&) = delete;
+        FieldExtractor& operator=(const FieldExtractor&) = delete;
+        FieldExtractor& operator=(FieldExtractor&&) = delete;
+        ~FieldExtractor() = default;
 
         template <typename Field>
             requires(is_member_field<Field>)
-        auto match(Field f) const noexcept -> bool
+        constexpr operator Field() const noexcept
         {
-            return f == decltype(f){extract_field()};
-        }
-
-        template <typename Field, typename... Fields>
-            requires(is_member_field<Field, Fields...>
-                     && !detail::fields_overlap<Field, Fields...>{})
-        auto match_all(Field f, Fields... fs) const noexcept -> bool
-        {
-            const auto fields = detail::fold_fields(f, fs...);
-            return match(fields);
-        }
-
-        template <typename Field>
-            requires(is_member_field<Field>)
-        auto match_any(Field f) const noexcept -> bool
-        {
-            return match(f);
-        }
-
-        template <typename Field, typename... Fields>
-            requires(is_member_field<Field, Fields...>)
-        auto match_any(Field f, Fields... fs) const noexcept -> bool
-        {
-            return match(f) or match_any(fs...);
+            return Field{static_cast<typename Field::value_type>(
+                (state_ & Field::mask()) >> Field::offset())};
         }
     };
 
-    auto raw_read() const noexcept -> storage_type
+    constexpr auto raw(this auto& self) noexcept -> decltype(auto)
     {
-        return volatile_read();
+        return (self.state_);
     }
 
-    auto raw_write(storage_type state) noexcept -> void
+    template <typename Self, typename Other>
+        requires(!std::is_same_v<std::remove_cv_t<Self>,
+                                 std::remove_cvref_t<Other>>)
+    auto operator=(this Self&, Other&&) = delete;
+
+    template <typename Self>
+        requires(std::is_volatile_v<Self>)
+    auto read(this const Self& self) noexcept -> std::remove_cv_t<Self>
     {
-        volatile_write(state);
+        std::remove_cv_t<Self> value{};
+        value.raw() = self.raw();
+        return value;
+    }
+
+    template <typename Self>
+        requires(std::is_volatile_v<Self>)
+    auto write(this Self& self, const std::remove_cv_t<Self>& value) noexcept
+        -> void
+    {
+        self.raw() = value.raw();
     }
 
     template <typename Self, typename Field, typename... Fields>
         requires(is_member_field<Field, Fields...>
                  && !detail::fields_overlap<Field, Fields...>{})
-    auto write(this Self& self, Field f, Fields... fs) noexcept
+    constexpr auto write(this Self& self, Field f, Fields... fs) noexcept
     {
         const auto fields = detail::fold_fields(f, fs...);
         return self.write_field(fields);
     }
 
-    auto capture_state() const noexcept -> Snapshot
+    template <typename Self>
+    constexpr auto extract_field(this const Self& self) noexcept
     {
-        return Snapshot{volatile_read()};
+        return FieldExtractor{self.raw()};
     }
 
-    constexpr auto extract_field() const noexcept
-    {
-        return capture_state().extract_field();
-    }
-
-    template <typename Field>
+    template <typename Self, typename Field>
         requires(is_member_field<Field>)
-    auto match(Field f) const noexcept -> bool
+    constexpr auto match(this const Self& self, Field f) noexcept -> bool
     {
-        return capture_state().match(f);
+        return f == Field{self.extract_field()};
     }
 
-    template <typename Field, typename... Fields>
+    template <typename Self, typename Field, typename... Fields>
         requires(is_member_field<Field, Fields...>
                  && !detail::fields_overlap<Field, Fields...>{})
-    auto match_all(Field f, Fields... fs) const noexcept -> bool
+    constexpr auto match_all(this const Self& self, Field f,
+                             Fields... fs) noexcept -> bool
     {
-        return capture_state().match_all(f, fs...);
+        const auto fields = detail::fold_fields(f, fs...);
+        return static_cast<storage_type>(fields.value())
+               == (self.raw() & static_cast<storage_type>(fields.mask()));
     }
 
-    template <typename Field, typename... Fields>
+    template <typename Self, typename Field, typename... Fields>
         requires(is_member_field<Field, Fields...>)
-    auto match_any(Field f, Fields... fs) const noexcept -> bool
+    constexpr auto match_any(this const Self& self, Field f,
+                             Fields... fs) noexcept -> bool
     {
-        return capture_state().match_any(f, fs...);
+        const storage_type state = self.raw();
+        const auto matches = [state](auto field) {
+            return static_cast<storage_type>(field.value())
+                   == ((state & static_cast<storage_type>(field.mask()))
+                       >> field.offset());
+        };
+        return matches(f) or (matches(fs) or ...);
     }
 
   protected:
@@ -175,48 +145,40 @@ struct Register
 
   private:
     template <typename Field>
-    auto select_write(Field field, std::false_type) noexcept
+    constexpr auto select_write(this auto& self, Field field,
+                                std::false_type) noexcept
     {
         const auto composite_field =
             detail::fold_exclusive(field, typename FieldSet::SafeWriteZero{0});
-        volatile_write(
-            (volatile_read()
+        self.raw() =
+            (self.raw()
              & static_cast<storage_type>(~composite_field.mask()
                                          | FieldSet::AlwaysReadsZero::mask()
                                          | (FieldSet::AlwaysReadsReset::mask()
                                             & ~static_cast<mask_t>(reset))))
-            | composite_field.value());
+            | composite_field.value();
         return ReadModifyWrite{};
     }
 
     template <typename Field>
-    auto select_write(Field field, std::true_type) noexcept
+    constexpr auto select_write(this auto& self, Field field,
+                                std::true_type) noexcept
     {
         const auto overwrite_field = detail::fold_exclusive(
             field, typename FieldSet::SafeWriteReset{
                        reset & FieldSet::SafeWriteReset::mask()});
-        volatile_write(static_cast<storage_type>(overwrite_field.value()
-                                                 << field.offset()));
+        self.raw() = static_cast<storage_type>(overwrite_field.value()
+                                               << field.offset());
         return Overwrite{};
     }
 
   protected:
     template <typename Field>
-    auto write_field(Field field) noexcept
+    constexpr auto write_field(this auto& self, Field field) noexcept
     {
-        return select_write(
+        return self.select_write(
             field,
             std::integral_constant<bool, can_safely_overwrite(field.mask())>{});
-    }
-
-    auto volatile_write(storage_type s) noexcept -> void
-    {
-        *static_cast<volatile storage_type*>(&state_) = s;
-    }
-
-    auto volatile_read() const noexcept -> storage_type
-    {
-        return *static_cast<const volatile storage_type*>(&state_);
     }
 };
 
