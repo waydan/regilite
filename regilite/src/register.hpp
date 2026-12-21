@@ -1,8 +1,8 @@
 // Copyright 2021 Daniel Way
 // SPDX-License-Identifier: Apache-2.0
 
-#ifndef REGILITE_BASIC_REGISTER_HPP
-#define REGILITE_BASIC_REGISTER_HPP
+#ifndef REGILITE_REGISTER_HPP
+#define REGILITE_REGISTER_HPP
 
 #include <type_traits>
 
@@ -187,4 +187,4 @@ using DefaultRegister = Register<UInt, reset, MemberFields...>;
 
 } // namespace regilite
 
-#endif // REGILITE_BASIC_REGISTER_HPP
+#endif // REGILITE_REGISTER_HPP

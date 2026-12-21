@@ -4,7 +4,7 @@
 #include <type_traits>
 
 #include "CppUTest/TestHarness.h"
-#include "default_register.hpp"
+#include "register.hpp"
 #include "field.hpp"
 #include "partition_register.hpp"
 #include "traits.hpp"

@@ -4,6 +4,6 @@
 #ifndef REGILITE_REGISTER_PROXY_HPP
 #define REGILITE_REGISTER_PROXY_HPP
 
-#include "default_register.hpp"
+#include "register.hpp"
 
 #endif // REGILITE_REGISTER_PROXY_HPP

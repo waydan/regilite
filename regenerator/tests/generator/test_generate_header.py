@@ -14,9 +14,9 @@ class TestHeaderGenerator(unittest.TestCase):
             device_name="Device",
             peripheral_name="PORT",
             peripheral_body="inline namespace PORT {}",
-            includes=["<cstdint>", '"default_register.hpp"', '"field.hpp"'],
+            includes=["<cstdint>", '"register.hpp"', '"field.hpp"'],
         )
-        self.assertIn('#include "default_register.hpp"', text)
+        self.assertIn('#include "register.hpp"', text)
         self.assertIn('#include "field.hpp"', text)
         self.assertIn("namespace Device {", text)
         self.assertIn("inline namespace PORT {}", text)

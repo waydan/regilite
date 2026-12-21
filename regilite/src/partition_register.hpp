@@ -6,7 +6,7 @@
 
 #include "basic_field.hpp"
 #include "partition_type.hpp"
-#include "default_register.hpp"
+#include "register.hpp"
 #include "traits.hpp"
 #include "utility.hpp"
 

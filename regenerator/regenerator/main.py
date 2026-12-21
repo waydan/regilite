@@ -53,7 +53,7 @@ def main():
                 device_name=device_name,
                 peripheral_name=peripheral.name,
                 peripheral_body=cppstruct.generate_peripheral(peripheral),
-                includes=["<cstdint>", '"default_register.hpp"', '"field.hpp"'],
+                includes=["<cstdint>", '"register.hpp"', '"field.hpp"'],
             ),
         )
 
